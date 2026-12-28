@@ -15,9 +15,9 @@
 set -uo pipefail
 export LC_ALL=C
 
-VERSION="1.8.0"
-# Where this tool updates itself from, as owner/name. Fill it in once in your repository and every
-# node that installs from it knows where to look. A node can override it in the menu.
+VERSION="1.9.0"
+# The public GitHub repository this tool updates itself from, as owner/name. If you fork it, change
+# this line. Add @branch to follow one branch instead of releases, tags and the default branch.
 UPDATE_REPO="Slade-Bennett/pve-primer"
 APP="pve-primer"
 INSTALL_PATH="/usr/local/sbin/${APP}"
@@ -28,7 +28,6 @@ TOKEN_FILE="${CONF_DIR}/rhsm-token"
 TOKEN_USED="${CONF_DIR}/rhsm-last-used"      # its timestamp is the last accepted sign-in
 TOKEN_BAD="${CONF_DIR}/rhsm-rejected"        # present after Red Hat refuses the saved token
 RENEW_UNIT="${APP}-token-renew"
-REPO_FILE="${CONF_DIR}/update-repo"
 PREVIOUS="${STATE_DIR}/previous-version.sh"
 LOG="/var/log/${APP}.log"
 NAG_HELPER="/usr/local/sbin/${APP}-nag"
@@ -57,7 +56,6 @@ CATALOG=(
   "rhel9|Red Hat Enterprise Linux 9|13"
   "rhel8|Red Hat Enterprise Linux 8|14"
   "rocky10|Rocky Linux 10|10"
-  "alma10v2|AlmaLinux 10 for Older CPUs|10"
   "rocky9|Rocky Linux 9|13"
   "ubuntu2604|Ubuntu Server 26.04 LTS|3"
   "ubuntu2404|Ubuntu Server 24.04 LTS|4"
@@ -733,7 +731,6 @@ resolve_ubuntu2604() { resolve_sums https://releases.ubuntu.com/26.04 SHA256SUMS
 resolve_ubuntu2404() { resolve_sums https://releases.ubuntu.com/24.04 SHA256SUMS 'ubuntu-24\.04[0-9.]*-live-server-amd64\.iso'; }
 resolve_debian()  { resolve_sums https://cdimage.debian.org/debian-cd/current/amd64/iso-cd SHA256SUMS 'debian-[0-9.]+-amd64-netinst\.iso'; }
 resolve_rocky9()  { resolve_sums https://download.rockylinux.org/pub/rocky/9/isos/x86_64 CHECKSUM 'Rocky-9\.[0-9]+-x86_64-dvd1?\.iso'; }
-resolve_alma10v2() { resolve_sums https://repo.almalinux.org/almalinux/10/isos/x86_64_v2 CHECKSUM 'AlmaLinux-10\.[0-9]+-x86_64_v2-dvd\.iso'; }
 resolve_rocky10() { resolve_sums https://download.rockylinux.org/pub/rocky/10/isos/x86_64 CHECKSUM 'Rocky-10\.[0-9]+-x86_64-dvd1?\.iso'; }
 
 resolve_pfsense() {
@@ -1238,7 +1235,7 @@ cpu_level() { # x86-64 feature level of this node, 1 to 3; 9 when it cannot be r
 iso_level() { # level each system needs
   case "$1" in
     rhel10 | rocky10) echo 3 ;;
-    rhel9 | rocky9 | alma10v2 | win11 | win11virtio | ws2025) echo 2 ;;
+    rhel9 | rocky9 | win11 | win11virtio | ws2025) echo 2 ;;
     *) echo 1 ;;
   esac
 }
@@ -1275,9 +1272,6 @@ refresh_isos() {
 
 # ----------------------------------------------------------- updating itself ----
 
-update_repo() { # owner/name or owner/name@branch; the saved choice wins over the built-in one
-  if [ -s "$REPO_FILE" ]; then head -1 "$REPO_FILE"; else echo "$UPDATE_REPO"; fi
-}
 valid_repo() { [[ "$1" =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9._-]+(@[A-Za-z0-9._/-]+)?$ && "$1" != *..* ]]; }
 
 script_version() { sed -n 's/^VERSION="\([0-9][0-9.]*\)"$/\1/p' "$1" | head -1; }
@@ -1300,8 +1294,8 @@ find_update() {
   local repo ref="" sha path=""
   NEW_FILE=""; NEW_VERSION=""; NEW_FROM=""; NEW_NOTES=""; LAST_ERR=""
   need_pkgs jq || return 1
-  repo="$(update_repo)"
-  valid_repo "$repo" || { err "No GitHub repository is set for updates"; return 1; }
+  repo="$UPDATE_REPO"
+  valid_repo "$repo" || { err "UPDATE_REPO in the script is not in the form owner/name"; return 1; }
   if [[ "$repo" == *@* ]]; then ref="${repo#*@}"; repo="${repo%%@*}"; NEW_FROM="branch $ref"; fi
   if ! gh_get "$repo"; then
     case "$GH_CODE" in
@@ -1382,18 +1376,8 @@ task_self_update() { # command line version; $1 = check or install
   drop_update
 }
 
-set_repo() {
-  local repo
-  repo="$(wt --title "Update Source" --inputbox \
-    "Which public GitHub repository holds ${APP}.sh?\n\nEnter it as owner/name. It uses the latest release, or the newest tag, or the main branch if you have neither. To always follow one branch, add it like this: owner/name@main" 14 74 "$(update_repo)")" || return 1
-  repo="${repo//[[:space:]]/}"; repo="${repo#https://github.com/}"; repo="${repo%/}"; repo="${repo%.git}"
-  valid_repo "$repo" || { msg "Update Source" "That is not in the form owner/name, so it was not saved." 8; return 1; }
-  [ "$DRY_RUN" = 1 ] || { mkdir -p "$CONF_DIR" && printf '%s\n' "$repo" >"$REPO_FILE"; }
-}
-
 check_for_update() {
   local text state
-  [ -n "$(update_repo)" ] || set_repo || return 0
   clear; info "Checking GitHub (up to a minute on a slow connection)"
   if ! find_update 2>/dev/null; then msg "Update This Tool" "$LAST_ERR"; return 0; fi
   state="$(update_state)"
@@ -1413,16 +1397,14 @@ check_for_update() {
 }
 
 menu_update() {
-  local pick repo prev rows=() tmp
-  repo="$(update_repo)"; prev=""
+  local pick prev="" rows=() tmp
   [ ! -f "$PREVIOUS" ] || prev="$(script_version "$PREVIOUS")"
-  rows=(check "Check for Updates" source "Change Update Source")
+  rows=(check "Check for Updates")
   [ -z "$prev" ] || rows+=(back "Go Back to Version ${prev}")
   pick="$(wt --title "Update This Tool" --notags --cancel-button "Back" --menu \
-    "Installed version:  ${VERSION}\nUpdate source:      ${repo:-Not set}" 14 66 3 "${rows[@]}")" || return 0
+    "Installed version:  ${VERSION}\nUpdate source:      ${UPDATE_REPO}" 13 66 2 "${rows[@]}")" || return 0
   case "$pick" in
     check) check_for_update ;;
-    source) set_repo && msg "Update Source" "Updates will come from $(update_repo)." 8 ;;
     back)
       wt --title "Go Back" --yesno "Replace version ${VERSION} with ${prev}? You can switch back the same way." 9 66 || return 0
       tmp="$(mktemp)" && cp "$PREVIOUS" "$tmp" || return 0
@@ -1718,16 +1700,16 @@ main_menu() {
   while true; do
     pick="$(wt --title "Main Menu" --notags --cancel-button "Exit" --menu "" 20 60 11 \
       host    "Host Setup" \
+      undo    "Undo Host Changes" \
       isos    "Download ISO Images" \
-      virtio  "Build Windows 11 ISO with VirtIO Drivers" \
       refresh "Refresh Downloaded ISOs" \
       manage  "Manage ISO Images" \
+      virtio  "Build Windows 11 ISO with VirtIO Drivers" \
       storage "Choose ISO Storage" \
       token   "$(token_label)" \
       check   "Test Red Hat Access" \
-      undo    "Undo Host Changes" \
-      log     "View Log" \
-      update  "Update This Tool")" || { clear; return 0; }
+      update  "Update This Tool" \
+      log     "View Log")" || { clear; return 0; }
     case "$pick" in
       host) menu_host ;;
       isos) menu_isos ;;
@@ -1783,9 +1765,9 @@ migrate_old_name() {
 
   move_dir "/var/lib/$old" "$STATE_DIR" && move_dir "/root/.config/$old" "$CONF_DIR" \
     && move_dir "/var/backups/$old" "/var/backups/${APP}" || die "Could not move the old settings. Nothing was deleted"
-  # The copy kept for Go Back has the old name inside, and a saved update source would point at the old repository
+  # The copy kept for Go Back has the old name inside, and the update source is no longer a setting
   rm -f "$PREVIOUS"
-  [ "$(cat "$REPO_FILE" 2>/dev/null)" != "Slade-Bennett/$old" ] || rm -f "$REPO_FILE"
+  rm -f "${CONF_DIR}/update-repo"
   if [ -f "/var/log/$old.log" ]; then
     { cat "/var/log/$old.log"; cat "$LOG" 2>/dev/null; } >"${LOG}.new" && mv -f "${LOG}.new" "$LOG" && rm -f "/var/log/$old.log"
   fi
