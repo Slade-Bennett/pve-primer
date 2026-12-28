@@ -44,6 +44,8 @@ Edited files are backed up to `/var/backups/pve-primer` first. **Undo Host Chang
 
 **ISO library**
 
+Everything here is under **ISO Images** in the main menu.
+
 | Image | Source |
 |---|---|
 | Windows 11 Pro | Built on the node from Microsoft's Media Creation Tool catalog |
@@ -89,7 +91,7 @@ RHEL downloads need a Red Hat account with an active RHEL subscription. The free
 1. Sign in at <https://developers.redhat.com> and accept the terms, which activates the free subscription.
 2. Create an offline token at <https://access.redhat.com/management/api>.
 3. Choose **Red Hat Token** in the menu and paste it.
-4. Choose **Test Red Hat Access** to confirm everything works before downloading.
+4. Open **Red Hat Token** again and choose **Test Saved Token** to confirm everything works before downloading.
 
 The token is saved in `/root/.config/pve-primer/rhsm-token`, readable by root only. Treat it like a password.
 
