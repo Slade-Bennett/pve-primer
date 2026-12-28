@@ -15,7 +15,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-VERSION="1.9.0"
+VERSION="1.10.0"
 # The public GitHub repository this tool updates itself from, as owner/name. If you fork it, change
 # this line. Add @branch to follow one branch instead of releases, tags and the default branch.
 UPDATE_REPO="Slade-Bennett/pve-primer"
@@ -1598,12 +1598,12 @@ set_token() {
     if [[ "$RH_CODE" == 40[01] ]]; then msg "Red Hat Token" "${LAST_ERR}\n\nThe token was not saved."; return 1; fi
     save_token "$token" || { msg "Red Hat Token" "The token could not be written to ${TOKEN_FILE}."; return 1; }
     rm -f "$TOKEN_USED" "$TOKEN_BAD"
-    msg "Red Hat Token" "${LAST_ERR}\n\nThe token was saved without being checked. Choose Test Red Hat Access later."
+    msg "Red Hat Token" "${LAST_ERR}\n\nThe token was saved without being checked. Later, open Red Hat Token and choose Test Saved Token."
     return 1
   fi
   save_token "$token" || { msg "Red Hat Token" "The token could not be written to ${TOKEN_FILE}."; return 1; }
   token_used
-  msg "Red Hat Token" "Red Hat accepted the token, and it is $([ "$had" = 1 ] && echo "saved in place of the old one" || echo saved).\n\nTo confirm RHEL downloads will work too, choose Test Red Hat Access."
+  msg "Red Hat Token" "Red Hat accepted the token, and it is $([ "$had" = 1 ] && echo "saved in place of the old one" || echo saved).\n\nTo confirm RHEL downloads will work too, open Red Hat Token and choose Test Saved Token."
   offer_renew
   return 0
 }
@@ -1696,34 +1696,44 @@ log_newest_first() {
 }
 
 main_menu() {
-  local pick t
+  local pick=host t
   while true; do
-    pick="$(wt --title "Main Menu" --notags --cancel-button "Exit" --menu "" 20 60 11 \
-      host    "Host Setup" \
-      undo    "Undo Host Changes" \
-      isos    "Download ISO Images" \
-      refresh "Refresh Downloaded ISOs" \
-      manage  "Manage ISO Images" \
-      virtio  "Build Windows 11 ISO with VirtIO Drivers" \
-      storage "Choose ISO Storage" \
-      token   "$(token_label)" \
-      check   "Test Red Hat Access" \
-      update  "Update This Tool" \
-      log     "View Log")" || { clear; return 0; }
+    pick="$(wt --title "Main Menu" --notags --cancel-button "Exit" --default-item "$pick" --menu "" 15 60 6 \
+      host   "Host Setup" \
+      undo   "Undo Host Changes" \
+      isos   "ISO Images" \
+      token  "$(token_label)" \
+      update "Update This Tool" \
+      log    "View Log")" || { clear; return 0; }
     case "$pick" in
       host) menu_host ;;
-      isos) menu_isos ;;
+      undo) menu_undo ;;
+      isos) iso_menu ;;
+      token) token_menu ;;
+      update) menu_update ;;
+      log) if [ -s "$LOG" ]; then t="$(mktemp)"; log_newest_first >"$t"; wt --title "Activity Log (Newest Task First)" --scrolltext --textbox "$t" 22 100; rm -f "$t"; else msg "Log" "Nothing logged yet."; fi ;;
+    esac
+  done
+}
+
+# Comes back here after each task, with the last choice still highlighted
+iso_menu() {
+  local pick=download
+  while true; do
+    pick="$(wt --title "ISO Images" --notags --cancel-button "Back" --default-item "$pick" --menu "" 14 60 5 \
+      download "Download ISO Images" \
+      refresh  "Refresh Downloaded ISOs" \
+      manage   "Manage ISO Images" \
+      virtio   "Build Windows 11 ISO with VirtIO Drivers" \
+      storage  "Choose ISO Storage")" || return 0
+    case "$pick" in
+      download) menu_isos ;;
+      refresh) menu_refresh ;;
+      manage) menu_manage ;;
       virtio)
         if [ -n "$(iso_blocked win11)" ]; then msg "Windows 11" "Windows 11 cannot run on this node: it needs a newer CPU." 8
         else clear; inject_virtio; show_results; fi ;;
-      refresh) menu_refresh ;;
-      manage) menu_manage ;;
-      update) menu_update ;;
       storage) choose_storage ;;
-      token) token_menu ;;
-      check) clear; check_redhat; show_results ;;
-      undo) menu_undo ;;
-      log) if [ -s "$LOG" ]; then t="$(mktemp)"; log_newest_first >"$t"; wt --title "Activity Log (Newest Task First)" --scrolltext --textbox "$t" 22 100; rm -f "$t"; else msg "Log" "Nothing logged yet."; fi ;;
     esac
   done
 }
