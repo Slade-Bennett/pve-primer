@@ -1,68 +1,67 @@
-# PVE Primer
+<p align="center">
+  <img src="assets/banner.png" alt="PVE Primer: the first coat for a fresh Proxmox VE 9 node" width="100%">
+</p>
 
-A menu-driven setup tool for a fresh Proxmox VE 9 lab node. It handles the usual post-install steps and keeps a library of installer ISOs up to date.
+<p align="center">
+  <a href="pve-primer.sh"><img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FSlade-Bennett%2Fpve-primer%2Fmain%2Fpve-primer.sh&search=%5EVERSION%3D%22(%5B0-9.%5D%2B)%22&replace=%241&flags=m&label=version&labelColor=2b3034&color=aeb23f" alt="Current version"></a>
+  <img src="https://img.shields.io/badge/Proxmox%20VE-9-aeb23f?labelColor=2b3034&logo=proxmox&logoColor=white" alt="For Proxmox VE 9">
+  <img src="https://img.shields.io/badge/Bash-one%20file-aeb23f?labelColor=2b3034&logo=gnubash&logoColor=white" alt="One Bash file">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Slade-Bennett/pve-primer?labelColor=2b3034&color=aeb23f" alt="License"></a>
+</p>
 
-Intended for lab nodes with internet access. Not for production or air-gapped hosts.
+PVE Primer takes a new Proxmox node from first login to ready for VMs. One menu fixes the repositories, removes the subscription notice, installs updates and CPU microcode, and keeps your installer ISOs current.
 
-## Quick start
+## Install
 
-Run as root on the Proxmox node:
+Run this as root on the node:
 
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/Slade-Bennett/pve-primer/main/pve-primer.sh)"
 ```
 
-The first run installs the tool, so afterwards the command is:
+After the first run, the command is just `pve-primer`.
 
-```bash
-pve-primer
-```
+<p align="center">
+  <img src="assets/demo.gif" alt="Host Setup running on a fresh node, then choosing ISO images to download" width="820">
+  <br>
+  <sub>Recorded on a simulated node, with the waiting shortened.</sub>
+</p>
 
-## Updating
-
-Choose **Update This Tool** in the menu, then **Check for Updates**. It shows the installed version, the version on GitHub and the recent changes, and asks before installing. The version you had is kept, so **Go Back** can restore it.
-
-- It only checks when you ask it to.
-- It uses the latest release, or the newest version tag, or the main branch if there are neither.
-- Each download is checked before it replaces anything, so an incomplete file is never installed.
-- The repository must be public. If you fork it, change `UPDATE_REPO` near the top of the script.
+> [!NOTE]
+> Built for lab nodes with internet access, not for production or air-gapped hosts. Add `--dry-run` to see every change without making it.
 
 ## What it does
 
-**Host setup**
+| Job | What happens |
+|---|---|
+| **Repositories** | Turns off the enterprise repositories and turns on the no-subscription ones |
+| **Updates** | Updates all packages and tells you when a reboot is needed |
+| **CPU microcode** | Installs Intel or AMD fixes, which stay current through normal updates |
+| **Subscription notice** | Removes it, and removes it again when an update brings it back |
+| **High availability** | Optionally turns off the HA services on a standalone node |
+| **GPU passthrough** | Optionally enables IOMMU |
+| **ISO library** | Downloads, verifies, refreshes and cleans up installer images |
 
-- Disables the enterprise repositories and enables the no-subscription ones
-- Updates all packages
-- Installs CPU microcode updates for Intel or AMD, and keeps them current through normal package updates
-- Removes the subscription notice, and reapplies the change after updates
-- Optional: disables the high availability services on a standalone node
-- Optional: enables IOMMU for PCI/GPU passthrough
+The menu checks the node each time it opens, so anything already in place is listed but cannot be selected. Edited files are backed up to `/var/backups/pve-primer` first, and **Undo Host Changes** reverses the notice, HA and IOMMU changes.
 
-The menu checks the node each time it opens. Settings that are already in place are listed under **Not available** and cannot be selected. If something undoes a setting later, it becomes selectable again.
+## ISO library
 
-Edited files are backed up to `/var/backups/pve-primer` first. **Undo Host Changes** reverses the notice, HA and IOMMU changes.
-
-**ISO library**
-
-Everything here is under **ISO Images** in the main menu.
-
-| Image | Source |
+| Image | Where it comes from |
 |---|---|
 | Windows 11 Pro | Built on the node from Microsoft's Media Creation Tool catalog |
-| Windows 11 Pro + VirtIO Drivers | Built on the node from the Windows 11 Pro and VirtIO ISOs, which stay unchanged |
-| Windows Server 2022 and 2025 | Microsoft Evaluation Center (180-day evaluation) |
+| Windows 11 Pro + VirtIO Drivers | Built on the node, so Setup should find VirtIO disks without a second CD |
+| Windows Server 2022 and 2025 | Microsoft Evaluation Center, 180-day evaluation |
 | VirtIO Drivers for Windows | Fedora project, stable release |
-| RHEL 8, 9 and 10 | Red Hat API (needs a token, see below) |
+| RHEL 8, 9 and 10 | Red Hat, using [your token](#red-hat-token) |
 | Rocky Linux 9 and 10 | Rocky Linux |
 | Ubuntu Server 24.04 and 26.04 LTS | Ubuntu |
 | Debian Stable (Network Install) | Debian |
 | pfSense CE | Netgate's last offline installer. Upgrade from inside pfSense afterwards |
 
-Downloads resume if interrupted and are checked against the publisher's checksum where one is available.
+Downloads resume if interrupted and are checked against the publisher's checksum where there is one. **Refresh Downloaded ISOs** fetches newer releases and removes the ones they replace. It never deletes ISOs you uploaded yourself, or images still attached to a guest. An ISO you delete yourself is not downloaded again.
 
-**Refresh Downloaded ISOs** fetches newer releases and deletes the versions they replace. It never deletes ISOs you uploaded yourself, or images still attached to a guest. An ISO you delete yourself, for example in the Proxmox web UI, is not downloaded again.
-
-### CPU support
+<details>
+<summary><b>Which images run on which CPUs</b></summary>
 
 Images that cannot run on the node's CPU are listed under **Not available on this node** and cannot be selected.
 
@@ -76,13 +75,33 @@ The check covers the physical CPU only. The VM's CPU type also has to expose the
 
 If the ISO storage is shared with a newer node, start the tool with `--any-cpu` to turn the check off. An image that was downloaded earlier and is now blocked is skipped by a refresh, not deleted.
 
-### Managing ISOs
+</details>
+
+<details>
+<summary><b>Deleting ISOs and leftovers</b></summary>
 
 **Manage ISO Images** lists every ISO on the storage with its size, including ones you uploaded, and deletes the ones you select.
 
 - ISOs attached to a guest, or used in one of its snapshots, are listed with the guest's ID and cannot be deleted.
 - **Unfinished Downloads** clears leftovers from interrupted downloads that are more than an hour old. Deleting them means the next download starts from the beginning.
 - On storage shared with hosts outside the cluster, guests on those hosts are not checked. Make sure they do not need the ISO first.
+
+</details>
+
+<details>
+<summary><b>Packages it installs on the host</b></summary>
+
+The ISO features need a few small tools on the Proxmox host. Missing ones are installed with `apt` the first time they are needed. Nothing is installed inside the Windows image.
+
+| Package | Used for |
+|---|---|
+| `jq` | Reading replies from Microsoft and Red Hat |
+| `cabextract` | Opening Microsoft's Windows 11 catalog |
+| `wimtools` | Building `boot.wim` and `install.wim` |
+| `genisoimage` | Writing the bootable ISO |
+| `7zip` | Unpacking the VirtIO drivers |
+
+</details>
 
 ## Red Hat token
 
@@ -95,7 +114,8 @@ RHEL downloads need a Red Hat account with an active RHEL subscription. The free
 
 The token is saved in `/root/.config/pve-primer/rhsm-token`, readable by root only. Treat it like a password.
 
-### Token expiry
+<details>
+<summary><b>Keeping the token from expiring</b></summary>
 
 Red Hat keeps an offline token active as long as it is used at least once every 30 days. When you save a token, the tool offers to turn on **auto-renew**, a systemd timer that signs in to Red Hat twice a week. If the node was off at the scheduled time, it runs at the next boot.
 
@@ -111,6 +131,17 @@ Auto-renew needs no attention. To check on it:
 systemctl list-timers pve-primer-token-renew.timer    # next renewal
 journalctl -u pve-primer-token-renew.service          # past renewals
 ```
+
+</details>
+
+## Updating
+
+Choose **Update This Tool** in the menu, then **Check for Updates**. It shows the installed version, the version on GitHub and the recent changes, and asks before installing. The version you had is kept, so **Go Back** can restore it.
+
+- It only checks when you ask it to.
+- It uses the latest release, or the newest version tag, or the main branch if there are neither.
+- Each download is checked before it replaces anything, so an incomplete file is never installed.
+- The repository must be public. If you fork it, change `UPDATE_REPO` near the top of the script.
 
 ## Command line
 
@@ -130,21 +161,10 @@ pve-primer --all --dry-run            # show changes without making them
 
 Add `--storage NAME` to choose the Proxmox storage for ISOs.
 
-## Helper packages
-
-The ISO features need a few small tools on the Proxmox host. Missing ones are installed with `apt` the first time they are needed. Nothing is installed inside the Windows image.
-
-| Package | Used for |
-|---|---|
-| `jq` | Reading replies from Microsoft and Red Hat |
-| `cabextract` | Opening Microsoft's Windows 11 catalog |
-| `wimtools` | Building `boot.wim` and `install.wim` |
-| `genisoimage` | Writing the bootable ISO |
-| `7zip` | Unpacking the VirtIO drivers |
-
 ## Troubleshooting
 
-### RHEL download fails with "HTTP 403: Forbidden"
+<details>
+<summary><b>RHEL download fails with &quot;HTTP 403: Forbidden&quot;</b></summary>
 
 The test shows that the token was accepted and the images were found, but every download link is refused. The token is fine. The Red Hat account has no active RHEL subscription.
 
@@ -159,15 +179,24 @@ The test shows that the token was accepted and the images were found, but every 
 
 If it still fails with an active subscription, generate a new token and save it again.
 
-### "Red Hat rejected the token"
+</details>
+
+<details>
+<summary><b>&quot;Red Hat rejected the token&quot;</b></summary>
 
 The token is mistyped, cut short, expired or revoked. Generate a new one and paste the whole string.
 
-### The subscription notice is still there
+</details>
+
+<details>
+<summary><b>The subscription notice is still there</b></summary>
 
 Hard-refresh the browser with Ctrl+Shift+R. If it remains, run `pve-primer --host nag` and read the output. A Proxmox update may have changed the web interface.
 
-### Problems after a CPU microcode update
+</details>
+
+<details>
+<summary><b>Problems after a CPU microcode update</b></summary>
 
 Microcode fixes CPU bugs and security issues. It loads at each boot and needs Debian's `non-free-firmware` section, which the tool leaves enabled so new versions arrive with package updates.
 
@@ -179,13 +208,21 @@ apt install intel-microcode=<older version>
 apt-mark hold intel-microcode                  # undo later with apt-mark unhold
 ```
 
-### A download was interrupted
+</details>
+
+<details>
+<summary><b>A download was interrupted</b></summary>
 
 Run it again. It resumes from where it stopped.
 
-### Something else
+</details>
+
+<details>
+<summary><b>Something else</b></summary>
 
 The log is in `/var/log/pve-primer.log`, or choose **View Log** in the menu, which shows the newest task first. The file itself runs oldest to newest.
+
+</details>
 
 ## Credits
 
