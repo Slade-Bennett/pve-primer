@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="assets/banner.png" alt="PVE Primer: the first coat for a fresh Proxmox VE 9 node" width="100%">
+  <img src="assets/banner.png" alt="PVE Primer: one-command setup for Proxmox VE 9 nodes" width="100%">
 </p>
 
 <p align="center">
-  <a href="pve-primer.sh"><img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FSlade-Bennett%2Fpve-primer%2Fmain%2Fpve-primer.sh&search=%5EVERSION%3D%22(%5B0-9.%5D%2B)%22&replace=%241&flags=m&label=version&labelColor=2b3034&color=aeb23f" alt="Current version"></a>
-  <img src="https://img.shields.io/badge/Proxmox%20VE-9-aeb23f?labelColor=2b3034&logo=proxmox&logoColor=white" alt="For Proxmox VE 9">
-  <img src="https://img.shields.io/badge/Bash-one%20file-aeb23f?labelColor=2b3034&logo=gnubash&logoColor=white" alt="One Bash file">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Slade-Bennett/pve-primer?labelColor=2b3034&color=aeb23f" alt="License"></a>
+  <a href="pve-primer.sh"><img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FSlade-Bennett%2Fpve-primer%2Fmain%2Fpve-primer.sh&search=%5EVERSION%3D%22(%5B0-9.%5D%2B)%22&replace=%241&flags=m&label=version&labelColor=2b3034&color=c4342d" alt="Current version"></a>
+  <img src="https://img.shields.io/badge/Proxmox%20VE-9-c4342d?labelColor=2b3034&logo=proxmox&logoColor=white" alt="For Proxmox VE 9">
+  <img src="https://img.shields.io/badge/Bash-one%20file-c4342d?labelColor=2b3034&logo=gnubash&logoColor=white" alt="One Bash file">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Slade-Bennett/pve-primer?labelColor=2b3034&color=c4342d" alt="License"></a>
 </p>
 
 PVE Primer takes a new Proxmox node from first login to ready for VMs. One menu fixes the repositories, removes the subscription notice, installs updates and CPU microcode, and keeps your installer ISOs current.
