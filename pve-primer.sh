@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# pve-lab-setup - post-install and ISO library TUI for a Proxmox VE 9 lab node
+# pve-primer - post-install and ISO library TUI for a Proxmox VE 9 lab node
 #
 # One command (run as root on the node):
 #   bash -c "$(curl -fsSL <raw URL of this file>)"
-# The first run installs itself, so afterwards the command is just: pve-lab-setup
+# The first run installs itself, so afterwards the command is just: pve-primer
 #
 # Run with --help for the non-interactive options.
 #
@@ -15,11 +15,11 @@
 set -uo pipefail
 export LC_ALL=C
 
-VERSION="1.7.0"
+VERSION="1.8.0"
 # Where this tool updates itself from, as owner/name. Fill it in once in your repository and every
 # node that installs from it knows where to look. A node can override it in the menu.
-UPDATE_REPO="Slade-Bennett/pve-lab-setup"
-APP="pve-lab-setup"
+UPDATE_REPO="Slade-Bennett/pve-primer"
+APP="pve-primer"
 INSTALL_PATH="/usr/local/sbin/${APP}"
 STATE_DIR="/var/lib/${APP}"
 BACKUP_DIR="/var/backups/${APP}/$(date +%Y%m%d-%H%M%S)"
@@ -319,18 +319,18 @@ reboot_needed() {
 nag_helper_body() {
   cat <<'EOF'
 #!/bin/sh
-# Installed by pve-lab-setup. Skips the subscription popup in the Proxmox web UI.
+# Installed by pve-primer. Skips the subscription popup in the Proxmox web UI.
 dir=/usr/share/javascript/proxmox-widget-toolkit
 rc=1
 for f in "$dir/proxmoxlib.js" "$dir/proxmoxlib.min.js"; do
   [ -s "$f" ] || continue
-  if ! grep -q 'pve-lab-setup-nag' "$f"; then
-    perl -0pi -e 's/(checked_command\s*:\s*function\s*\(\s*(\w+)\s*\)\s*\{)/$1 $2(); return "pve-lab-setup-nag"; /' "$f"
+  if ! grep -q 'pve-primer-nag' "$f"; then
+    perl -0pi -e 's/(checked_command\s*:\s*function\s*\(\s*(\w+)\s*\)\s*\{)/$1 $2(); return "pve-primer-nag"; /' "$f"
   fi
-  if grep -q 'pve-lab-setup-nag' "$f"; then
+  if grep -q 'pve-primer-nag' "$f"; then
     [ "$rc" = 2 ] || rc=0
   else
-    echo "pve-lab-setup: $f has changed and the subscription popup patch no longer fits" >&2
+    echo "pve-primer: $f has changed and the subscription popup patch no longer fits" >&2
     rc=2
   fi
 done
@@ -340,10 +340,14 @@ exit "$rc"
 EOF
 }
 
-task_nag() {
-  head1 "$(task_label nag)"
+install_nag_files() {
   nag_helper_body | write_file "$NAG_HELPER" 755 || return 1
   printf 'DPkg::Post-Invoke { "[ ! -x %s ] || %s --hook"; };\n' "$NAG_HELPER" "$NAG_HELPER" | write_file "$NAG_HOOK" || return 1
+}
+
+task_nag() {
+  head1 "$(task_label nag)"
+  install_nag_files || return 1
   if ! run "$NAG_HELPER"; then
     err "The notice could not be patched on this version of the web UI"; return 1
   fi
@@ -471,7 +475,7 @@ nag_done() {
   [ -x "$NAG_HELPER" ] && [ -f "$NAG_HOOK" ] || return 1
   for f in /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.min.js; do
     [ -s "$f" ] || continue
-    grep -q 'pve-lab-setup-nag' "$f" || return 1
+    grep -q 'pve-primer-nag' "$f" || return 1
     found=0
   done
   return "$found"
@@ -1519,7 +1523,7 @@ ${chosen}" $((n + 10)) "$width" || continue
 
 # ------------------------------------------------------------------- TUI ----
 
-wt() { whiptail --backtitle "Proxmox Lab Setup ${VERSION}  |  $(hostname)" "$@" 3>&1 1>&2 2>&3; }
+wt() { whiptail --backtitle "PVE Primer ${VERSION}  |  $(hostname)" "$@" 3>&1 1>&2 2>&3; }
 msg() { wt --title "$1" --msgbox "$2" "${3:-12}" 74; }
 yesno() { [ "$ASSUME_YES" = 1 ] && return 0; wt --title "$1" --yesno "$2" "${3:-12}" 74; }
 
@@ -1767,6 +1771,53 @@ ${APP} ${VERSION}: Proxmox VE 9 post-install and ISO library tool
 EOF
 }
 
+# This tool was called pve-lab-setup up to version 1.7.0. The first run under the new name moves
+# everything over: settings, Red Hat token, ISO records, backups, log, auto-renew and the notice patch.
+migrate_old_name() {
+  local old=pve-lab-setup f renew=0
+  [ -d "/var/lib/$old" ] || [ -d "/root/.config/$old" ] || [ -f "/usr/local/sbin/$old" ] || return 0
+  if [ "$DRY_RUN" = 1 ]; then echo "    [dry run] move the settings of $old to ${APP}"; return 0; fi
+  exec 8>"/run/lock/$old.lock"
+  flock -n 8 || die "The old $old is still open. Close it first, then run ${APP} again"
+  info "Moving your settings from $old to ${APP}"
+
+  move_dir "/var/lib/$old" "$STATE_DIR" && move_dir "/root/.config/$old" "$CONF_DIR" \
+    && move_dir "/var/backups/$old" "/var/backups/${APP}" || die "Could not move the old settings. Nothing was deleted"
+  # The copy kept for Go Back has the old name inside, and a saved update source would point at the old repository
+  rm -f "$PREVIOUS"
+  [ "$(cat "$REPO_FILE" 2>/dev/null)" != "Slade-Bennett/$old" ] || rm -f "$REPO_FILE"
+  if [ -f "/var/log/$old.log" ]; then
+    { cat "/var/log/$old.log"; cat "$LOG" 2>/dev/null; } >"${LOG}.new" && mv -f "${LOG}.new" "$LOG" && rm -f "/var/log/$old.log"
+  fi
+  for f in reboot microcode; do [ ! -e "/run/$old.$f" ] || mv -f "/run/$old.$f" "/run/${APP}.$f"; done
+  if [ -f "/etc/modules-load.d/$old-vfio.conf" ]; then mv -f "/etc/modules-load.d/$old-vfio.conf" "/etc/modules-load.d/${APP}-vfio.conf"; fi
+
+  if [ -f "/usr/local/sbin/$old-nag" ] || [ -f "/etc/apt/apt.conf.d/99-$old-nag" ]; then
+    for f in /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.min.js; do
+      [ ! -f "$f" ] || sed -i "s/$old-nag/${APP}-nag/g" "$f"
+    done
+    install_nag_files && rm -f "/etc/apt/apt.conf.d/99-$old-nag" "/usr/local/sbin/$old-nag"
+  fi
+
+  f="/etc/systemd/system/$old-token-renew"
+  if [ -f "$f.timer" ]; then
+    timeout -k 2 5 systemctl is-enabled --quiet "$old-token-renew.timer" 2>/dev/null && renew=1
+    systemctl disable --now "$old-token-renew.timer" >/dev/null 2>&1
+    rm -f "$f.timer" "$f.service"
+    if [ "$renew" = 1 ]; then renew_enable || warn "Auto-renew could not be moved. Turn it on again under Red Hat Token"
+    else systemctl daemon-reload >/dev/null 2>&1; fi
+  fi
+  rm -f "/usr/local/sbin/$old" "/run/lock/$old.lock"
+  exec 8>&-
+  ok "Done. From now on the command is ${APP}"
+}
+
+move_dir() { # <old> <new>; merges without overwriting when the new one already exists
+  [ -d "$1" ] || return 0
+  if [ ! -e "$2" ]; then mkdir -p "$(dirname "$2")" && mv "$1" "$2"; return; fi
+  cp -a --update=none "$1/." "$2/" && rm -rf --one-file-system "$1"
+}
+
 install_self() {
   [ "$DRY_RUN" = 0 ] || return 0
   local src="${BASH_SOURCE[0]:-}"
@@ -1820,6 +1871,7 @@ main() {
 
   exec 9>/run/lock/${APP}.lock
   flock -n 9 || die "Another ${APP} is already running"
+  migrate_old_name
   if [ "$DRY_RUN" = 0 ]; then
     mkdir -p "$STATE_DIR" && touch "$LOG" && chmod 640 "$LOG"
     install_self
