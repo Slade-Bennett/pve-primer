@@ -15,7 +15,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-VERSION="1.10.0"
+VERSION="1.10.1"
 # The public GitHub repository this tool updates itself from, as owner/name. If you fork it, change
 # this line. Add @branch to follow one branch instead of releases, tags and the default branch.
 UPDATE_REPO="Slade-Bennett/pve-primer"
@@ -1695,8 +1695,22 @@ log_newest_first() {
     END { for (i=n; i>0; i--) printf "%s%s", block[i], (i>1 ? "\n" : "") }'
 }
 
+# As large as the terminal allows, because whiptail cuts off a box that does not fit
+show_log() {
+  local t cols lines
+  [ -s "$LOG" ] || { msg "Log" "Nothing logged yet."; return 0; }
+  cols="$(tput cols 2>/dev/null)"; [[ "$cols" =~ ^[0-9]+$ ]] || cols=80
+  lines="$(tput lines 2>/dev/null)"; [[ "$lines" =~ ^[0-9]+$ ]] || lines=24
+  cols=$((cols - 4)); [ "$cols" -le 120 ] || cols=120
+  lines=$((lines - 4)); [ "$lines" -le 40 ] || lines=40
+  t="$(mktemp)" || return 0
+  log_newest_first >"$t"
+  wt --title "Activity Log (Newest Task First)" --scrolltext --textbox "$t" "$lines" "$cols"
+  rm -f "$t"
+}
+
 main_menu() {
-  local pick=host t
+  local pick=host
   while true; do
     pick="$(wt --title "Main Menu" --notags --cancel-button "Exit" --default-item "$pick" --menu "" 15 60 6 \
       host   "Host Setup" \
@@ -1711,7 +1725,7 @@ main_menu() {
       isos) iso_menu ;;
       token) token_menu ;;
       update) menu_update ;;
-      log) if [ -s "$LOG" ]; then t="$(mktemp)"; log_newest_first >"$t"; wt --title "Activity Log (Newest Task First)" --scrolltext --textbox "$t" 22 100; rm -f "$t"; else msg "Log" "Nothing logged yet."; fi ;;
+      log) show_log ;;
     esac
   done
 }

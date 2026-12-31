@@ -227,3 +227,7 @@ The log is in `/var/log/pve-primer.log`, or choose **View Log** in the menu, whi
 ## Credits
 
 The Windows 11 catalog lookup and ISO build are adapted from [quickemu](https://github.com/quickemu-project/quickemu) (MIT License, Copyright (c) 2020 Wimpy's World).
+
+---
+
+Want your containers to update themselves? See [LXC Updater](https://github.com/Slade-Bennett/pve-lxc-update).
