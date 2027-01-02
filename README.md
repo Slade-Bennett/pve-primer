@@ -6,6 +6,7 @@
   <a href="pve-primer.sh"><img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FSlade-Bennett%2Fpve-primer%2Fmain%2Fpve-primer.sh&search=%5EVERSION%3D%22(%5B0-9.%5D%2B)%22&replace=%241&flags=m&label=version&labelColor=2b3034&color=c4342d" alt="Current version"></a>
   <img src="https://img.shields.io/badge/Proxmox%20VE-9-c4342d?labelColor=2b3034&logo=proxmox&logoColor=white" alt="For Proxmox VE 9">
   <img src="https://img.shields.io/badge/Bash-one%20file-c4342d?labelColor=2b3034&logo=gnubash&logoColor=white" alt="One Bash file">
+  <a href="https://github.com/Slade-Bennett/pve-primer/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/Slade-Bennett/pve-primer/tests.yml?branch=main&label=tests&labelColor=2b3034" alt="Tests status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Slade-Bennett/pve-primer?labelColor=2b3034&color=c4342d" alt="License"></a>
 </p>
 
@@ -223,6 +224,17 @@ Run it again. It resumes from where it stopped.
 The log is in `/var/log/pve-primer.log`, or choose **View Log** in the menu, which shows the newest task first. The file itself runs oldest to newest.
 
 </details>
+
+## Development
+
+The tests cover options, boot settings, file backups, ISO records and updates. They run in temporary folders, so they need no Proxmox host and change nothing on your machine. You need [Bats](https://github.com/bats-core/bats-core) and `shellcheck`.
+
+```bash
+shellcheck -S warning pve-primer.sh
+bats tests/
+```
+
+GitHub Actions runs the same checks on every push.
 
 ## Credits
 
