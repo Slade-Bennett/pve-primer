@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   test:
-    # A fixed version, so a newer shellcheck doesn't start failing old code
+    name: Lint and test
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
