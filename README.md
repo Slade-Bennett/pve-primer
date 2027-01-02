@@ -57,9 +57,13 @@ The menu checks the node each time it opens, so anything already in place is lis
 | Rocky Linux 9 and 10 | Rocky Linux |
 | Ubuntu Server 24.04 and 26.04 LTS | Ubuntu |
 | Debian Stable (Network Install) | Debian |
-| pfSense CE | Netgate's last offline installer. Upgrade from inside pfSense afterwards |
+| OPNsense | OPNsense, the latest full release. Install the updates from inside OPNsense afterwards |
+| pfSense CE | Netgate's file server, the newest offline installer there. Install any updates from inside pfSense afterwards |
 
 Downloads resume if interrupted and are checked against the publisher's checksum where there is one. **Refresh Downloaded ISOs** fetches newer releases and removes the ones they replace. It never deletes ISOs you uploaded yourself, or images still attached to a guest. An ISO you delete yourself is not downloaded again.
+
+> [!NOTE]
+> Netgate's file server has not answered since at least December 21, 2026, so the pfSense download may fail. Until it is back, get the Netgate Installer from [pfsense.org](https://www.pfsense.org/download/) and upload it to Proxmox yourself, or use OPNsense.
 
 <details>
 <summary><b>Which images run on which CPUs</b></summary>
@@ -101,6 +105,7 @@ The ISO features need a few small tools on the Proxmox host. Missing ones are in
 | `wimtools` | Building `boot.wim` and `install.wim` |
 | `genisoimage` | Writing the bootable ISO |
 | `7zip` | Unpacking the VirtIO drivers |
+| `bzip2` | Unpacking the OPNsense image |
 
 </details>
 

@@ -15,7 +15,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-VERSION="1.10.1"
+VERSION="1.11.0"
 # The public GitHub repository this tool updates itself from, as owner/name. If you fork it, change
 # this line. Add @branch to follow one branch instead of releases, tags and the default branch.
 UPDATE_REPO="Slade-Bennett/pve-primer"
@@ -60,6 +60,7 @@ CATALOG=(
   "ubuntu2604|Ubuntu Server 26.04 LTS|3"
   "ubuntu2404|Ubuntu Server 24.04 LTS|4"
   "debian|Debian Stable (Network Install)|1"
+  "opnsense|OPNsense|3"
   "pfsense|pfSense CE (Offline Installer)|2"
 )
 
@@ -733,12 +734,29 @@ resolve_debian()  { resolve_sums https://cdimage.debian.org/debian-cd/current/am
 resolve_rocky9()  { resolve_sums https://download.rockylinux.org/pub/rocky/9/isos/x86_64 CHECKSUM 'Rocky-9\.[0-9]+-x86_64-dvd1?\.iso'; }
 resolve_rocky10() { resolve_sums https://download.rockylinux.org/pub/rocky/10/isos/x86_64 CHECKSUM 'Rocky-10\.[0-9]+-x86_64-dvd1?\.iso'; }
 
+# The checksum file has the version in its name, so the folder is read first
+resolve_opnsense() {
+  local base=https://pkg.opnsense.org/releases/mirror sums
+  sums="$(fetch -- "$base/" | grep -oE 'OPNsense-[0-9.]+-checksums-amd64\.sha256' | sort -uV | tail -1)"
+  [ -n "$sums" ] || return 1
+  resolve_sums "$base" "$sums" 'OPNsense-[0-9.]+-dvd-amd64\.iso\.bz2' || return 1
+  R_NAME="${R_NAME%.bz2}"; R_KIND=bz2
+}
+
 resolve_pfsense() {
-  local base=https://atxfiles.netgate.com/mirror/downloads gz sum
-  gz="$(fetch -- "$base/" | grep -oE 'pfSense-CE-[0-9.]+-RELEASE-amd64\.iso\.gz' | sort -uV | tail -1)"
-  [ -n "$gz" ] || return 1
+  local base=https://atxfiles.netgate.com/mirror/downloads list gz sum
+  # This server has been offline for weeks at a time, so curl's own error and its long retries don't help
+  if ! list="$(fetch --retry 1 -- "$base/" 2>/dev/null)"; then
+    err "Netgate's download server is not answering. Try again later, or use the Netgate Installer from pfsense.org/download"
+    return 1
+  fi
+  gz="$(grep -oE 'pfSense-CE-[0-9.]+-RELEASE-amd64\.iso\.gz' <<<"$list" | sort -uV | tail -1)"
+  if [ -z "$gz" ]; then
+    err "Netgate's server has no pfSense CE ISO. Use the Netgate Installer from pfsense.org/download"
+    return 1
+  fi
   sum="$(fetch -- "$base/$gz.sha256" | grep -oE '[0-9a-f]{64}' | head -1)"
-  [ -n "$sum" ] || return 1
+  if [ -z "$sum" ]; then err "Could not read Netgate's checksum for $gz"; return 1; fi
   R_URL="$base/$gz"; R_NAME="${gz%.gz}"; R_SUM="sha256:$sum"; R_KEY="$R_SUM"; R_KIND=gz
   head_url "$R_URL" && R_SIZE="$H_SIZE"
   return 0
@@ -1178,7 +1196,7 @@ get_iso() { # <id>
     ok "${R_NAME} is already current"; result "Current" "$R_NAME"; return 0
   fi
   # A matching file that was put there by hand is adopted instead of downloaded again
-  if [ -f "$dest" ] && [ "$R_KIND" != gz ] && [ "$R_KIND" != esd ] && [ -n "$R_SUM" ] && verify_sum "$dest" "$R_SUM"; then
+  if [ -f "$dest" ] && [[ "$R_KIND" != @(gz|bz2|esd) ]] && [ -n "$R_SUM" ] && verify_sum "$dest" "$R_SUM"; then
     state_set "$id" "$R_NAME" "$R_KEY"; ok "${R_NAME} was already there and matches"; result "Current" "$R_NAME"; return 0
   fi
 
@@ -1194,6 +1212,16 @@ get_iso() { # <id>
       tmp="${ISO_DIR}/.${R_NAME}.gz"
       if download "$R_URL" "$tmp" "$R_SUM" "$R_SIZE" "$R_KEY" && need_space "$ISO_DIR" $(($(stat -c %s "$tmp") * 2)); then
         gunzip -c "$tmp" >"$dest.new" || rc=1
+      else rc=1; fi
+      rm -f "$tmp" ;;
+    bz2)
+      info "$R_NAME"
+      tmp="${ISO_DIR}/.${R_NAME}.bz2"
+      # The image unpacks to between four and five times its download size
+      if need_pkgs bzip2 && download "$R_URL" "$tmp" "$R_SUM" "$R_SIZE" "$R_KEY" \
+        && need_space "$ISO_DIR" $(($(stat -c %s "$tmp") * 5)); then
+        info "Unpacking"
+        bunzip2 -c "$tmp" >"$dest.new" || { err "Could not unpack $R_NAME"; rc=1; }
       else rc=1; fi
       rm -f "$tmp" ;;
     esd)
@@ -1430,6 +1458,7 @@ downloaded_here() { grep -qsxF -- "file=$1" "${STATE_DIR}/${STORAGE}"/*; }
 unfinished_files() {
   find "$ISO_DIR" -maxdepth 1 -type f -mmin +60 \( -name '*.iso.new' -o -name '.*.iso.new.part' -o -name '.*.iso.new.part.key' \
     -o -name '.*.iso.gz' -o -name '..*.iso.gz.part' -o -name '..*.iso.gz.part.key' \
+    -o -name '.*.iso.bz2' -o -name '..*.iso.bz2.part' -o -name '..*.iso.bz2.part.key' \
     -o -name '.*.esd' -o -name '..*.esd.part' -o -name '..*.esd.part.key' -o -name '.*_virtio.iso.part' \) -print0 2>/dev/null
 }
 

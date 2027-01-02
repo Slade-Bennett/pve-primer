@@ -39,7 +39,7 @@ with_script() {
 @test "--list shows the image ids" {
     run bash "$SCRIPT" --list
     [ "$status" -eq 0 ]
-    [[ "$output" == *"win11 "*"rhel10 "*"pfsense "* ]]
+    [[ "$output" == *"win11 "*"rhel10 "*"opnsense "*"pfsense "* ]]
 }
 
 @test "refuses unknown options, host tasks and images" {
@@ -137,6 +137,62 @@ with_script() {
     } > "$DIR/products.xml"
     with_script 'parse_products "$DIR/products.xml" en-us; echo "$R_URL $R_SIZE $R_SUM"'
     [ "$output" = "http://x/right 4 sha1:ddd" ]
+}
+
+# OPNsense's real folder and checksum file, with an older release added
+opnsense='
+    fetch() {
+        case "${*: -1}" in
+            */mirror/) printf "%s\n" "<a href=\"OPNsense-26.1-checksums-amd64.sha256\">" "<a href=\"OPNsense-26.7-checksums-amd64.sha256\">" "<a href=\"OPNsense-26.7-checksums-amd64.sha256.sig\">" ;;
+            */OPNsense-26.7-checksums-amd64.sha256) printf "SHA256 (OPNsense-26.7-%s-amd64.%s.bz2) = %s\n" dvd iso "$SUM" nano img "${SUM//[0-9]/0}" vga img "${SUM//[0-9]/1}" ;;
+            *) return 22 ;;
+        esac
+    }
+    head_url() { return 1; }
+    need_pkgs() { :; }
+    SUM=95cafedda6d5b22ce832e249dc2309110fbee19f813ad78cf28bb3d387186bfb
+'
+
+@test "picks the newest OPNsense ISO and its checksum" {
+    with_script "$opnsense"'resolve_opnsense && echo "$R_URL $R_NAME $R_SUM $R_KIND"'
+    [ "$output" = "https://pkg.opnsense.org/releases/mirror/OPNsense-26.7-dvd-amd64.iso.bz2 OPNsense-26.7-dvd-amd64.iso sha256:95cafedda6d5b22ce832e249dc2309110fbee19f813ad78cf28bb3d387186bfb bz2" ]
+}
+
+@test "unpacks the OPNsense ISO, remembers it and cleans up" {
+    { head -c 32769 /dev/zero; printf CD001; } > "$DIR/opn.iso"
+    bzip2 -k "$DIR/opn.iso"
+    with_script "$opnsense"'download() { cp "$DIR/opn.iso.bz2" "$2"; }; get_iso opnsense && get_iso opnsense'
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"already current"* ]]
+    cmp "$DIR/opn.iso" "$DIR/iso/OPNsense-26.7-dvd-amd64.iso"
+    [ "$(ls -A "$DIR/iso")" = OPNsense-26.7-dvd-amd64.iso ]
+}
+
+@test "leaves nothing behind when the OPNsense download is damaged" {
+    with_script "$opnsense"'download() { echo broken > "$2"; }; get_iso opnsense'
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Could not unpack"* ]]
+    [ -z "$(ls -A "$DIR/iso")" ]
+}
+
+@test "says what to do when Netgate's server is down" {
+    with_script 'fetch() { echo "curl: (28) Connection timed out" >&2; return 28; }; get_iso pfsense'
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"not answering"*"pfsense.org/download"* ]]
+    [[ "$output" != *"curl:"* ]]
+}
+
+@test "says what to do when Netgate has no pfSense ISO" {
+    with_script 'fetch() { echo "<html>empty</html>"; }; get_iso pfsense'
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"has no pfSense CE ISO"* ]]
+}
+
+@test "still finds the newest pfSense ISO when the server works" {
+    with_script 'head_url() { return 1; }
+        fetch() { case "${*: -1}" in *.sha256) echo "SHA256 (x) = 95cafedda6d5b22ce832e249dc2309110fbee19f813ad78cf28bb3d387186bfb" ;; *) echo "pfSense-CE-2.7.2-RELEASE-amd64.iso.gz pfSense-CE-2.9.0-RELEASE-amd64.iso.gz" ;; esac; }
+        resolve_pfsense && echo "$R_NAME $R_KIND"'
+    [ "$output" = "pfSense-CE-2.9.0-RELEASE-amd64.iso gz" ]
 }
 
 @test "forgets an image that was deleted by hand" {
